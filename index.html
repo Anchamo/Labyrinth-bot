@@ -16,6 +16,7 @@ html, body { margin:0; height:100%; background:var(--bg); font:15px/1.35 -apple-
 .cbox.sel { stroke:#ff8a00; stroke-width:14; }
 .cbox.cand { stroke:#1e90ff; stroke-width:12; fill:rgba(30,144,255,.12); }
 .cbox.chg { stroke:#ffd400; stroke-width:12; stroke-dasharray:30 14; }
+.cbox.cand.chg { stroke:#1e90ff; stroke-dasharray:none; }
 #side { width:400px; max-width:46vw; background:var(--panel); display:flex; flex-direction:column; border-left:2px solid #000; }
 #top { padding:8px 10px; background:#2b3138; color:#eee; font-size:13px; }
 #top b { color:#fff; }
@@ -40,7 +41,23 @@ h3 { margin:12px 0 6px; font-size:16px; }
 .out .do { background:var(--do); border-left:4px solid #e0a800; padding:4px 6px; margin:3px 0; display:flex; gap:6px; align-items:flex-start; }
 .out .do input { margin-top:3px; }
 .out .do.done { opacity:.5; text-decoration:line-through; }
-.out .roll { color:#555; font-size:13px; padding-left:10px; }
+.out .roll { color:#555; font-size:13px; padding-left:10px; display:flex; align-items:center; gap:6px; }
+svg.die { width:22px; height:22px; flex:none; }
+svg.die rect { fill:#fff; stroke:#333; stroke-width:1.5; } svg.die circle { fill:#222; }
+.cinfo { border:1px solid #9aa; background:#eef3f8; color:#1d4f9c; border-radius:50%; width:24px; height:24px; font-size:14px; line-height:20px; padding:0; margin-left:4px; vertical-align:middle; cursor:pointer; }
+.cardbox { border:2px solid #999; border-radius:10px; padding:8px 10px; margin:8px 0; background:#fbf8ef; }
+.cardbox.cb-US { border-color:#1d4f9c; } .cardbox.cb-J { border-color:#1f6f2a; } .cardbox.cb-U { border-color:#777; }
+.cbh { display:flex; align-items:center; gap:8px; margin-bottom:6px; }
+.cbh b { flex:1; font-size:16px; }
+.cbo { background:#2a2a2a; color:#f3e3b5; font-weight:700; border-radius:5px; padding:1px 8px; font-size:16px; }
+.cb-US .cbs { color:#1d4f9c; } .cb-J .cbs { color:#1f6f2a; } .cbs { font-size:13px; color:#666; }
+.creq { font-style:italic; color:#555; margin-bottom:4px; font-size:14px; }
+.ctxt { font-size:15px; margin-bottom:4px; }
+.tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:8px; margin:6px 0; }
+.tile { border-radius:10px; padding:8px; color:#fff; cursor:pointer; box-shadow:0 1px 3px rgba(0,0,0,.25); display:flex; flex-direction:column; gap:3px; }
+.tile b { font-size:15px; } .tile span { font-size:12.5px; opacity:.95; }
+.tile.t-US { background:#2c5ea8; } .tile.t-J { background:#2f7a3a; } .tile.t-L { background:#7a6a2f; }
+.evd { font-size:12.5px; color:#666; }
 .out .say { color:#333; font-size:14px; }
 .out .answer { color:#245; font-size:13px; font-style:italic; }
 .out .warn { color:var(--warn); }
@@ -326,6 +343,162 @@ var LAB_DATA = (function () {
     SHIA_TABLE: SHIA_TABLE, CARDS: CARDS, EVENTS: EVENTS, LAPSING: LAPSING, SCENARIOS: SCENARIOS };
 })();
 if (typeof module !== 'undefined') module.exports = LAB_DATA;
+
+// Resúmenes propios de los eventos (no es el texto de las cartas). req: cuándo se puede jugar; txt: qué hace.
+// En las cartas sin bando, «EE.UU.:» y «Yihadistas:» separan lo que hace cada bando. \n = línea nueva.
+var LAB_TEXT = (function () {
+  var C = {
+    1: ['Hay un complot en un país musulmán.', 'Ese complot, al resolverse, resta financiación en vez de sumarla (si es un ADM, la financiación baja a 1).'],
+    2: ['', 'Este turno, las células solo viajan a países vecinos, y para entrar en un vecino de gobierno Bueno tienen que tirar.'],
+    3: ['Postura de EE.UU. Blanda.', 'Marcador CTR en Rusia y, si es Aliado o Neutral, también en Asia Central. Allí no se pueden jugar Loose Nuke, HEU ni Kazakh Strain.'],
+    4: ['', 'Test de Filipinas y −1 a la financiación. Bloquea Abu Sayyaf.'],
+    5: ['', 'Mientras esté en juego, los complots en EE.UU. se colocan boca arriba.'],
+    6: ['Patriot Act en juego.', '−2 a la financiación.'],
+    8: ['Hay una célula en un país con tropas o vecino de un país con tropas.', 'Quita 1 célula de ese país.'],
+    11: ['', 'Marcador Abbas. Si las tropas no están en Overstretch y no hay Ley islámica junto a Israel: +1 prestigio y −2 financiación. Se quita cuando se resuelve un complot en Israel.'],
+    12: ['', 'Test de Egipto. −4 a la financiación (−2 si hay algún país en Ley islámica).'],
+    13: ['Hay tropas en Irak o en Siria.', 'Ayuda en uno de ellos (con tropas) y +1 prestigio. Bloquea Al-Anbar.'],
+    14: ['Hay un Adversario musulmán.', 'Tira un dado: con 4-6, ese Adversario pasa a Neutral.'],
+    15: ['Somalia o Sudán está en Ley islámica.', 'Ese país pasa a Pobre Neutral.'],
+    16: ['', 'Eliges la postura de Benelux. Si no hay ningún país en Ley islámica, −1 a la financiación.'],
+    17: ['', 'Miras el montón del bot: descarta las Loose Nuke, HEU o Kazakh Strain que haya. Si no hay ninguna, quita 1 célula de Rusia o de Asia Central. Después se baraja el montón.'],
+    18: ['', 'Miras el montón del bot sin cambiar el orden, haces una operación de 1 OPS y puedes jugar una carta más en esta fase.'],
+    19: ['', 'Turquía pasa a Aceptable Aliado.'],
+    20: ['', 'Jordania pasa a Aceptable Aliado. +1 prestigio y −1 financiación.'],
+    21: ['Hay un complot en un país Aliado o de gobierno Bueno.', 'Quita ese complot, roba 1 carta y elige la postura de un país no musulmán (no EE.UU.).'],
+    22: ['Hay células en Israel, Jordania o Líbano.', 'Quita todas las células de Israel, Jordania y Líbano.'],
+    23: ['Hay una célula en un país musulmán.', 'Quita 1 célula de un país musulmán.'],
+    26: ['Abbas en juego, tropas sin Overstretch y sin Ley islámica junto a Israel.', '+2 prestigio y −3 financiación.'],
+    27: ['Hay tropas en Irak.', 'Ayuda en Irak y +1 prestigio. Bloquea Saddam y reduce FREs (2 células en vez de 4).'],
+    28: ['Hay un régimen asediado.', 'Quita un marcador de régimen asediado.'],
+    29: ['', 'Reino Unido toma la postura de EE.UU. Después, Guerra de ideas (tirada de postura) en hasta 3 países Schengen.'],
+    30: ['Hay un país con cambio de régimen y Vieira de Mello no está en juego.', 'Ayuda en ese país y Guerra de ideas allí, sin penalización GWOT y sin importar el valor de la carta.'],
+    31: ['Hay células, cuadros o complots en EE.UU., Reino Unido o Canadá.', 'Quítalos todos (sin dejar cuadros) y roba 1 carta. Leak puede bloquearlo.'],
+    32: ['Postura Blanda y hay un Adversario.', 'Descartas otra carta de valor igual a los recursos de un Adversario: pasa a Neutral y recibe ayuda.'],
+    33: ['Sin Bhutto Shot y sin Ley islámica en Pakistán ni en sus vecinos.', 'Si Pakistán es Pobre, pasa a Aceptable. Mientras esté en juego, no hay yihad en Pakistán.'],
+    34: ['Postura Dura y Disrupt posible.', 'Un Disrupt (sin gastar OPS) y coges una carta al azar del bot (la superior de su montón). Leak puede bloquearlo.'],
+    35: ['Ningún país en Ley islámica.', 'Test de Turquía y mejora 1 su gobierno; eliges la postura de Francia; −2 a la financiación.'],
+    36: ['Pakistán es Bueno o Aceptable.', 'Pakistán pasa a Aliado y eliges la postura de India. Bloquea Kashmir y Lashkar-e-Tayyiba; se quita si se resuelve un complot en India.'],
+    37: ['Postura Dura e Irak Adversario.', 'Permite hacer Cambio de régimen en Irak sea cual sea su gobierno.'],
+    38: ['Irak o Siria es Aliado y Libia es Pobre.', 'Libia pasa a Aliado, +1 prestigio y eliges la postura de 2 países Schengen. Bloquea Libyan WMD.'],
+    39: ['Libia Adversario, postura Dura y sin Libyan Deal.', 'Permite hacer Cambio de régimen en Libia sea cual sea su gobierno.'],
+    40: ['Hay un país con cambio de régimen.', 'Mejora 1 el gobierno de ese país.'],
+    41: ['Sin penalización GWOT y con un país con cambio de régimen.', 'Ayuda y marcador NATO en ese país (cuenta como 2 tropas).'],
+    42: ['Pakistán es Aliado y FATA está en juego.', 'Quita el marcador FATA.'],
+    43: ['', 'Mientras esté en juego, EE.UU. solo es vecino de Canadá.'],
+    44: ['Postura Dura.', 'Un Disrupt si es posible y el bot descarta una carta al azar (la superior de su montón). Bloquea Detainee Release. Leak puede bloquearlo.'],
+    45: ['Ningún país en Ley islámica ni países Buenos con células o complots.', 'Tirada de postura de EE.UU., +3 prestigio y eliges la postura de un país (no EE.UU.).'],
+    46: ['Hay un país Shia-Mix con cambio de régimen y células.', 'Mejora 1 el gobierno de ese país.'],
+    47: ['', 'Este turno, en las fases del bot no se pueden jugar eventos que no sean de EE.UU.'],
+    48: ['1.ª carta de la fase del bot, con otra detrás y una célula disponible.', 'La siguiente carta del bot se usa para reclutar en EE.UU. (éxito con 1-2), sin su evento.'],
+    49: ['', 'Pon 1 célula en Somalia.'],
+    50: ['Irak no es Bueno.', 'Pon 1 célula en Irak o en Irán.'],
+    51: ['Hay tropas en Irak.', 'Pon 4 células en Irak (2 si Saddam Captured está en juego).'],
+    52: ['Hay una célula en un país con cambio de régimen.', 'EE.UU. descarta 1 carta al azar.'],
+    53: ['1.ª carta de la fase del bot, con otra detrás.', 'Recluta con 1 OPS, y la siguiente carta del bot también se usa para reclutar, sin tener en cuenta la financiación.'],
+    54: ['Hay tropas en Irak.', 'Marcador Sadr en Irak: cuenta como una célula activa, no viaja y no se le puede hacer Disrupt.'],
+    55: ['', 'Test de China y 1 célula en China (en Asia Central si China tiene postura Dura).'],
+    56: ['Hay una célula en un país con cambio de régimen.', '−1 prestigio. Bloquea UN Nation Building.'],
+    57: ['Moro Talks no está en juego.', 'Pon 1 célula en Filipinas. Mientras esté en juego, EE.UU. puede desplegar allí y pierde 1 de prestigio por cada complot colocado allí si sus tropas no superan a las células.'],
+    58: ['Anbar Awakening no está en juego.', 'Pon 1 célula en Irak. Mientras esté en juego, Disrupt en Irak o Siria afecta solo a 1 célula (sin cuadro) y bloquea Bin Ladin y Zawahiri de EE.UU.'],
+    59: ['', 'EE.UU. descarta la carta de evento de EE.UU. de más valor que tenga.'],
+    60: ['Hay una célula en Pakistán.', 'Bloquea Benazir Bhutto.'],
+    61: ['EE.UU. hizo Disrupt en esta fase o en la anterior, sin GTMO ni Renditions.', 'Pon 1 célula donde se hizo el Disrupt y el bot roba 1 carta.'],
+    62: ['', 'Si CTR está en Rusia, se quita. Si no, el Cáucaso pasa a la postura contraria a EE.UU. si eso cambia la postura mundial; si tampoco, Asia Central se acerca un paso a Adversario.'],
+    63: ['', 'EE.UU. descarta 1 carta al azar, +1 financiación y −1 prestigio.'],
+    64: ['', 'Test de Líbano y Siria; Siria pasa a Adversario y su gobierno empeora 1.'],
+    65: ['Hay una célula en Rusia o Asia Central sin CTR.', 'Tirada como 1 operación allí: si sale, un ADM pasa a disponible; si no, se quita la célula.'],
+    66: ['', 'Pon 1 célula en Reino Unido.'],
+    67: ['', 'Pon 1 célula en Asia Central y 1 en Afganistán.'],
+    68: ['', 'Pon 2 células en Indonesia.'],
+    69: ['Hay una célula en Asia Central sin CTR.', 'Tirada como 1 operación allí: si sale, un ADM pasa a disponible; si no, se quita la célula.'],
+    70: ['Indo-Pakistani Talks no está en juego.', 'Pon 1 célula en Pakistán y 1 en India.'],
+    71: ['Hay una célula en Rusia sin CTR.', 'Tirada como 1 operación allí: si sale, un ADM pasa a disponible; si no, se quita la célula.'],
+    72: ['Hay células en Afganistán.', 'Pon 3 células en Afganistán (todas las disponibles si está en Ley islámica).'],
+    73: ['Somalia o Yemen está en Ley islámica.', 'Mientras uno de los dos siga en Ley islámica, la financiación no baja al final del turno.'],
+    74: ['', '2 células viajan a países Schengen (éxito automático).'],
+    75: ['Postura de EE.UU. Dura.', 'Alemania y Francia pasan a postura Blanda; −1 prestigio.'],
+    76: ['Hay una célula en un país con cambio de régimen.', 'El bot roba 2 cartas, −2 prestigio y un Aliado pasa a Neutral.'],
+    77: ['Hay tropas en Arabia Saudí o en un vecino.', 'Uno de esos países con tropas se acerca un paso a Adversario.'],
+    78: ['', 'EE.UU. descarta Iran, Hizballah y Jaysh al-Mahdi si los tiene; postura de EE.UU. Dura; tirada de prestigio.'],
+    79: ['', '2 células viajan a EE.UU. (éxito automático).'],
+    80: ['', 'Pon 1 célula en Pakistán. Mientras esté en juego, no hay Disrupt en Pakistán salvo con cambio de régimen, y bloquea Bin Ladin y Zawahiri de EE.UU. Lo quita Pakistani Offensive.'],
+    81: ['Hay un país con cambio de régimen.', 'Pon 5 células allí y quita una ayuda (si no hay, pon un régimen asediado).'],
+    82: ['', 'Recluta (1 OPS) en 3 países sin células; donde falle, pon un cuadro.'],
+    83: ['Indo-Pakistani Talks no está en juego.', 'Pakistán se acerca un paso a Adversario y pon 1 célula allí.'],
+    84: ['Enhanced Measures, Renditions o Wiretapping en juego.', 'Bloquea uno de esos marcadores; tirada de postura de EE.UU. y de prestigio; un Aliado pasa a Neutral.'],
+    86: ['', 'EE.UU. descarta 1 carta al azar, −1 prestigio y 1 célula en un país Shia-Mix al azar.'],
+    87: ['Hay una célula fuera de los países en Ley islámica.', 'Quita 1 célula y pon 2 complots en ese país.'],
+    90: ['Prestigio Medio o Bajo y una célula en un país con cambio de régimen.', 'EE.UU. descarta 2 cartas al azar (sus eventos yihadistas ocurren) y su postura pasa a Blanda.'],
+    91: ['Hay 2 países musulmanes sin marcar.', 'Pon 1 célula en cada uno (2 si hay algún país en Ley islámica).'],
+    92: ['Irak Pobre Adversario y sin Saddam Captured.', 'La financiación sube a 9.'],
+    93: ['', 'Régimen asediado en Afganistán, 1 célula en Afganistán y 1 en Pakistán; −1 prestigio (−3 si alguno de los dos está en Ley islámica).'],
+    94: ['Un país pasó a Bueno o Aceptable en esta fase o en la anterior.', 'Su gobierno empeora 1.'],
+    95: ['', 'La financiación sube tanto como el valor del gobierno de Arabia Saudí (a 9 si está en Ley islámica).'],
+    96: ['', 'EE.UU. elige la postura de Escandinavia. Se pone un complot en un país musulmán (de valor 1, o cualquiera si hay Ley islámica).'],
+    97: ['El otro bando tiene cartas.', 'Coges la carta superior del montón del otro bando y le das una de tu mano al azar; haces una operación con la carta.'],
+    98: ['', 'EE.UU.: −1 financiación.\nYihadistas: 1 célula en Israel.'],
+    99: ['', 'EE.UU. elige y descarta 1 carta; −1 prestigio y −1 financiación.'],
+    100: ['', 'Tropas en Overstretch: +2 financiación. En Low Intensity: −2. En War: sin efecto.'],
+    101: ['', '+1 prestigio y Serbia pasa a la postura contraria a la de EE.UU.'],
+    102: ['', 'Asia Central pasa a Neutral y su gobierno se tira de nuevo (1-4 Pobre, 5-6 Aceptable).'],
+    103: ['', 'EE.UU.: quita 1 célula de un país Shia-Mix a 3 casillas o menos de Líbano.\nYihadistas: test de Líbano, que pasa a Pobre Neutral.'],
+    104: ['', 'EE.UU.: test de un país Shia-Mix y quita 1 célula de ese país o de Irán.\nYihadistas: 2 tiradas de yihad en el país Shia-Mix Bueno o Aceptable más cercano a uno al azar (sin fallos ni Ley islámica).'],
+    106: ['Hay un país Shia-Mix con células y tropas.', 'EE.UU.: quita hasta 2 células de ese país.\nYihadistas: su gobierno empeora 1.'],
+    107: ['', 'EE.UU.: ayuda en Irak.\nYihadistas: test de Turquía; el gobierno de Turquía o de Irak empeora 1.'],
+    108: ['Hay células en Pakistán y Benazir Bhutto no está en juego.', 'Quita 1 célula de Pakistán, que pasa a Pobre Aliado.'],
+    109: ['Hay un país con cambio de régimen y al menos 2 células.', 'Quita 2 células de allí, tirada de prestigio y quien la juega roba 1 carta.'],
+    110: ['Hay tropas en Irak, Siria, Líbano o Jordania.', 'EE.UU.: +3 prestigio.\nYihadistas: 3 células y un complot de 2 en uno de esos países.'],
+    111: ['EE.UU.: sin Ley islámica, FATA ni Al-Anbar.', 'EE.UU.: −2 financiación.\nYihadistas: −1 prestigio (−3 si hay Ley islámica).'],
+    112: ['EE.UU.: sin Ley islámica, FATA ni Al-Anbar.', 'EE.UU.: −4 financiación y +1 prestigio.\nYihadistas: −2 prestigio (−4 si hay Ley islámica).'],
+    113: ['', 'Test de Sudán. Con prestigio 7 o más: ayuda y un paso hacia Aliado. Si no: régimen asediado y un paso hacia Adversario.'],
+    114: ['', 'Tirada de prestigio. Este turno nadie recluta y no se puede jugar Detainee Release.'],
+    115: ['Hay una célula en Indonesia o un vecino que sea Aliado o de postura Dura.', 'EE.UU.: quita esa célula y roba 2 cartas.\nYihadistas: un complot allí.'],
+    116: ['', 'EE.UU.: quita los complots de los países Aliados y no musulmanes y roba 2 cartas.\nYihadistas: un complot en un país con células.'],
+    117: ['', 'Este turno, +1 a los recursos de los países exportadores de petróleo. Quien la juega coge una carta del descarte (EE.UU.: cualquiera; yihadistas: un evento yihadista).'],
+    119: ['', 'Test de Yemen.\nEE.UU.: Yemen pasa a Aliado con ayuda (si no está en Ley islámica).\nYihadistas: Yemen se acerca un paso a Adversario y queda asediado.'],
+    120: ['', 'Ocurre siempre, juegue quien la juegue: tirada de postura de EE.UU. y +1 prestigio si no hay penalización GWOT (−1 si la hay).']
+  };
+  // Cartas repetidas
+  [[7, 6], [9, 8], [10, 8], [24, 23], [25, 23], [85, 84], [88, 87], [89, 87], [105, 104], [118, 117]].forEach(function (p) { C[p[0]] = C[p[1]]; });
+
+  var M = {
+    patriot: 'EE.UU. solo es vecino de Canadá.',
+    nest: 'Los complots en EE.UU. se colocan boca arriba.',
+    moroTalks: 'Bloquea Abu Sayyaf.',
+    abbas: 'Permite jugar Quartet. Se quita al resolverse un complot en Israel.',
+    anbarAwakening: 'Bloquea Al-Anbar.',
+    saddamCaptured: 'Bloquea Saddam; FREs pone 2 células en vez de 4.',
+    wiretapping: 'Leak puede bloquearlo.',
+    benazir: 'No hay yihad en Pakistán.',
+    enhanced: 'Leak puede bloquearlo.',
+    hijab: 'Evento ya jugado (carta retirada).',
+    indoPak: 'Bloquea Kashmir y Lashkar-e-Tayyiba. Se quita al resolverse un complot en India.',
+    iraqiWMD: 'Cambio de régimen posible en Irak con cualquier gobierno.',
+    libyanDeal: 'Bloquea Libyan WMD.',
+    libyanWMD: 'Cambio de régimen posible en Libia con cualquier gobierno.',
+    renditions: 'Bloquea Detainee Release. Leak puede bloquearlo.',
+    ctrRussia: 'Bloquea Loose Nuke y HEU en Rusia.',
+    ctrCA: 'Bloquea HEU y Kazakh Strain en Asia Central.',
+    sadr: 'Cuenta como célula activa en Irak; no viaja ni admite Disrupt.',
+    vieira: 'Bloquea UN Nation Building.',
+    abuSayyaf: 'EE.UU. puede desplegar en Filipinas; −1 prestigio por complot allí si las tropas no superan a las células.',
+    anbar: 'Disrupt en Irak o Siria afecta a 1 célula. Bloquea Bin Ladin y Zawahiri de EE.UU.',
+    bhuttoShot: 'Bloquea Benazir Bhutto.',
+    pirates: 'Sin bajada de financiación al final del turno mientras Somalia o Yemen estén en Ley islámica.',
+    fata: 'Sin Disrupt en Pakistán salvo con cambio de régimen. Bloquea Bin Ladin y Zawahiri de EE.UU.'
+  };
+  var L = {
+    biometrics: 'Viaje solo a vecinos; a un vecino Bueno hay que tirar.',
+    itjihadUS: 'En las fases del bot no se juegan eventos que no sean de EE.UU.',
+    gtmo: 'Nadie recluta ni se juega Detainee Release.',
+    oil1: '+1 a los recursos de los exportadores de petróleo.',
+    oil2: '+1 más a los recursos de los exportadores de petróleo.',
+    saleh: 'Saleh está en una casilla «lapsing» hasta el final del turno.',
+    usElection: 'US Election está en una casilla «lapsing» hasta el final del turno.'
+  };
+  return { cards: C, markers: M, lapsing: L };
+})();
 
 // Motor del bot yihadista de Labyrinth (reglas en solitario, sección 9, y diagramas «Event or OPS?» y «Where?»).
 // Módulo puro: createEngine(D) con D = LAB_DATA. No usa el DOM.
@@ -2407,8 +2580,50 @@ if (typeof module !== 'undefined') module.exports = createEngine;
         var d = entry.done && entry.done[i];
         return '<div class="do' + (d ? ' done' : '') + '"><input type="checkbox" data-done="' + li + ':' + i + '"' + (d ? ' checked' : '') + '><span>' + esc(o.s) + '</span></div>';
       }
+      if (o.t === 'roll' && o.v) { var sx = o.s.replace(/: \d+$/, ''); return '<div class="roll">' + dieSVG(o.v) + '<span>' + esc(sx) + ': <b>' + o.v + '</b></span></div>'; }
+      if (o.t === 'title') return '<div class="title">' + titleHTML(o.s) + '</div>';
       return '<div class="' + o.t + '">' + esc(o.s) + '</div>';
     }).join('') + '</div>';
+  }
+  var TX = typeof LAB_TEXT !== 'undefined' ? LAB_TEXT : { cards: {}, markers: {}, lapsing: {} };
+  function sideLabel(sd) { return sd === 'US' ? 'EE.UU.' : sd === 'J' ? 'yihadista' : 'sin bando'; }
+  function cardFlags(k) {
+    var f = [];
+    if (k.remove || k.removeUS) f.push(k.removeUS && !k.remove ? 'se retira si la juega EE.UU.' : 'se retira (REMOVE)');
+    if (k.mark) f.push('deja marcador (MARK)');
+    if (k.lapsing) f.push('«lapsing»: dura hasta el final del turno');
+    return f;
+  }
+  function cardText(n) {
+    var k = D.CARDS[n], t = TX.cards[n], h = '';
+    if (!t) return '<div class="hint">Sin resumen.</div>';
+    if (t[0]) h += '<div class="creq">Jugable si: ' + esc(t[0]) + '</div>';
+    h += '<div class="ctxt">' + t[1].split('\n').map(esc).join('<br>') + '</div>';
+    var f = cardFlags(k);
+    if (f.length) h += '<div class="hint">' + esc(f.join(' · ')) + '</div>';
+    if (S && S.removed.indexOf(n) >= 0) h += '<div class="hint"><b>Retirada del juego.</b></div>';
+    return h;
+  }
+  function cardBox(n) {
+    var k = D.CARDS[n];
+    return '<div class="cardbox cb-' + k.side + '"><div class="cbh"><span class="cbo">' + k.ops + '</span><b>' + n + ' · ' + esc(k.name) + '</b><span class="cbs">' + sideLabel(k.side) + '</span></div>' + cardText(n) + '</div>';
+  }
+  function showCard(n) {
+    $('modal').innerHTML = '<div class="modal"><div class="in">' + cardBox(n) + '<div style="text-align:right;margin-top:10px"><button class="btn pri" id="mOk">Cerrar</button></div></div></div>';
+    $('mOk').onclick = closeModal;
+    $('modal').firstChild.onclick = function (e) { if (e.target === this) closeModal(); };
+  }
+  // Título con botón para ver la carta (carta del bot / tu carta / evento de carta n)
+  function titleHTML(t) {
+    var m = /carta (?:del bot |descartada )?(\d+)\b/.exec(t) || /^Carta (\d+):/.exec(t) || /Juegas la (\d+):/.exec(t);
+    var n = m && D.CARDS[+m[1]] ? +m[1] : 0;
+    return esc(t) + (n ? ' <button class="cinfo" data-info="' + n + '" title="Ver la carta">ⓘ</button>' : '');
+  }
+  var PIPS = { 1: [[1, 1]], 2: [[0, 0], [2, 2]], 3: [[0, 0], [1, 1], [2, 2]], 4: [[0, 0], [2, 0], [0, 2], [2, 2]], 5: [[0, 0], [2, 0], [1, 1], [0, 2], [2, 2]], 6: [[0, 0], [2, 0], [0, 1], [2, 1], [0, 2], [2, 2]] };
+  function dieSVG(v, cls) {
+    if (!PIPS[v]) return '';
+    return '<svg class="die ' + (cls || '') + '" viewBox="0 0 24 24" aria-label="' + v + '"><rect x="1" y="1" width="22" height="22" rx="5"/>' +
+      PIPS[v].map(function (p) { return '<circle cx="' + (6 + 6 * p[0]) + '" cy="' + (6 + 6 * p[1]) + '" r="2.2"/>'; }).join('') + '</svg>';
   }
   function cardRow(n) {
     var k = D.CARDS[n];
@@ -2428,7 +2643,7 @@ if (typeof module !== 'undefined') module.exports = createEngine;
     if (S.winner) h.push('<div class="win">' + (S.winner === 'US' ? '¡Victoria de EE.UU.!' : '¡Victoria yihadista!') + '</div>');
     if (pending) {
       var r = pending.res;
-      h.push('<div class="ask"><b>' + esc(pending.title) + '</b><br>');
+      h.push('<div class="ask"><b>' + titleHTML(pending.title) + '</b><br>');
       if (r.need === 'die') {
         var inf = r.info || {};
         h.push('Tira un dado: <b>' + esc(r.label) + '</b>');
@@ -2450,6 +2665,7 @@ if (typeof module !== 'undefined') module.exports = createEngine;
           h.push('<h3>Carta ' + (S.jCard + 1) + ' del bot</h3><div class="hint">Roba la carta superior de su montón y búscala por número o nombre.</div>');
           h.push(cardPicker());
           h.push('<button class="btn pri" id="playCard" ' + (cardSel ? '' : 'disabled') + ' style="width:100%;margin-top:8px">' + (cardSel ? 'El bot juega la ' + cardSel + ' · ' + esc(D.CARDS[cardSel].name) : 'Elige la carta') + '</button>');
+          if (cardSel) h.push(cardBox(cardSel));
         } else {
           h.push('<div class="box">' + (S.jPile === 0 && S.jCard === 0 ? 'El bot no tiene cartas: no hace nada en esta fase.' : 'El bot ha terminado su fase.') + '</div>');
           h.push('<button class="btn pri" id="toUS">Pasar a la fase de EE.UU.</button>');
@@ -2461,13 +2677,14 @@ if (typeof module !== 'undefined') module.exports = createEngine;
         h.push('<div class="hint">Elige la carta que juegas: la app te pregunta cómo (evento, operación, reservas...) y dónde, tira los dados y aplica el resultado. Si la carta es yihadista, su evento lo decide el bot.' + (S.ideology >= 4 ? ' Ideología infecciosa: debes jugar todas tus cartas.' : '') + '</div>');
         h.push(cardPicker());
         h.push('<button class="btn pri" id="playUS" ' + (cardSel ? '' : 'disabled') + ' style="width:100%;margin-top:8px">' + (cardSel ? 'Juego la ' + cardSel + ' · ' + esc(D.CARDS[cardSel].name) : 'Elige tu carta') + '</button>');
+        if (cardSel) h.push(cardBox(cardSel));
         h.push('<div class="hint" style="margin-top:6px">También puedes corregir la app a mano tocando un país o en «Marcadores».</div>');
         h.push('<button class="btn" id="endUS" style="width:100%;margin-top:8px">Fin de mi fase: el bot resuelve los complots</button>');
       }
     }
     // última acción
     for (var i = LOG.length - 1; i >= 0 && i >= LOG.length - 2; i--) {
-      h.push('<h3>' + esc(LOG[i].title) + '</h3>' + outHTML(LOG[i], i));
+      h.push('<h3>' + titleHTML(LOG[i].title) + '</h3>' + outHTML(LOG[i], i));
     }
     $('body').innerHTML = h.join('');
     bindBot();
@@ -2629,16 +2846,34 @@ if (typeof module !== 'undefined') module.exports = createEngine;
     h.push('<div class="stepper"><span>Prestigio de EE.UU.</span><span><button data-tr="prestige" data-d="-1">−</button> <span class="v">' + S.prestige + '</span> <button data-tr="prestige" data-d="1">+</button></span></div>');
     h.push('<div class="stepper"><span>Cartas en el montón del bot</span><span><button data-tr="jPile" data-d="-1">−</button> <span class="v">' + S.jPile + '</span> <button data-tr="jPile" data-d="1">+</button></span></div>');
     h.push('<div>Postura de EE.UU.</div>' + seg('usPosture', [['Soft', 'Blanda'], ['Hard', 'Dura']], S.usPosture));
+    // Lo que está en juego ahora, en baldosas
+    var evOn = Object.keys(D.EVENTS).filter(function (k) { return S.events[k] === 'on'; });
+    var lapAct = Object.keys(D.LAPSING).filter(function (k) { return S.lapsing[k]; });
+    h.push('<h3>En juego ahora</h3>');
+    if (!evOn.length && !lapAct.length) h.push('<div class="hint">No hay ningún marcador ni evento «lapsing» en juego.</div>');
+    else {
+      h.push('<div class="tiles">');
+      evOn.forEach(function (k) {
+        var e = D.EVENTS[k];
+        h.push('<div class="tile t-' + e.side + '" data-info="' + e.card + '"><b>' + esc(e.name) + '</b><span>' + esc(TX.markers[k] || '') + '</span></div>');
+      });
+      lapAct.forEach(function (k) {
+        var cn = { biometrics: 2, itjihadUS: 47, gtmo: 114, oil1: 117, oil2: 118, saleh: 119, usElection: 120 }[k];
+        h.push('<div class="tile t-L" data-info="' + cn + '"><b>' + esc(D.LAPSING[k]) + '</b><span>Este turno: ' + esc(TX.lapsing[k] || '') + '</span></div>');
+      });
+      h.push('</div><div class="hint">Toca una baldosa para ver la carta.</div>');
+    }
     h.push('<h3>Eventos en juego (marcadores)</h3><div class="hint">Márcalos cuando juegues eventos de EE.UU. con MARK; los del bot los pone la app.</div>');
     Object.keys(D.EVENTS).forEach(function (k) {
       var e = D.EVENTS[k], st = S.events[k] || 'off';
       var opts = [['off', 'No'], ['on', 'En juego']];
       if (e.leak || k === 'benazir') opts.push(['blocked', 'Bloqueado']);
-      h.push('<div class="ev"><span>' + esc(e.name) + ' <span class="hint">(' + e.card + ')</span></span>' + seg('ev:' + k, opts, st === 'gone' ? 'off' : st) + '</div>');
+      h.push('<div class="ev"><span><span class="side-' + (e.side === 'US' ? 'US' : 'J') + '">' + esc(e.name) + '</span> <button class="cinfo" data-info="' + e.card + '">ⓘ</button>' +
+        (TX.markers[k] ? '<br><span class="evd">' + esc(TX.markers[k]) + '</span>' : '') + '</span>' + seg('ev:' + k, opts, st === 'gone' ? 'off' : st) + '</div>');
     });
     h.push('<h3>Eventos «lapsing» (este turno)</h3>');
     Object.keys(D.LAPSING).forEach(function (k) {
-      h.push('<div class="ev"><span>' + esc(D.LAPSING[k]) + '</span>' + seg('lap:' + k, [['0', 'No'], ['1', 'Sí']], S.lapsing[k] ? '1' : '0') + '</div>');
+      h.push('<div class="ev"><span>' + esc(D.LAPSING[k]) + (TX.lapsing[k] ? '<br><span class="evd">' + esc(TX.lapsing[k]) + '</span>' : '') + '</span>' + seg('lap:' + k, [['0', 'No'], ['1', 'Sí']], S.lapsing[k] ? '1' : '0') + '</div>');
     });
     h.push('<h3>Complots y ADM</h3><div class="hint">Disponibles: ' + S.plotsAvail.length + ' (secretos) · Apartados por ADM: ' + S.plotsAside.length +
       ' · ADM en el recuadro Loose Nuke/HEU/Kazakh: ' + S.wmdBox + ' · Arsenal paquistaní: ' + S.pakArsenal + '</div>');
@@ -2674,7 +2909,7 @@ if (typeof module !== 'undefined') module.exports = createEngine;
   // ------------------------------------------------------------ pestañas Registro y Partida
   function renderLog() {
     var h = [];
-    for (var i = LOG.length - 1; i >= 0; i--) h.push('<h3>' + esc(LOG[i].title) + '</h3>' + outHTML(LOG[i], i));
+    for (var i = LOG.length - 1; i >= 0; i--) h.push('<h3>' + titleHTML(LOG[i].title) + '</h3>' + outHTML(LOG[i], i));
     $('body').innerHTML = h.join('') || '<p class="hint">Todavía no hay nada.</p>';
     bindBot();
   }
@@ -2739,6 +2974,12 @@ if (typeof module !== 'undefined') module.exports = createEngine;
   }
   function uiAlert(msg) { uiMsg(msg); }
   function uiConfirm(msg, cb) { uiMsg(msg, 'Sí', cb, true); }
+
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-info]');
+    if (!b || b.closest('#modal')) return;
+    e.stopPropagation(); e.preventDefault(); showCard(+b.getAttribute('data-info'));
+  }, true);
 
   // ------------------------------------------------------------ render general
   function render() {
