@@ -1729,8 +1729,12 @@ function createEngine(D) {
     if (c.aid) mods.push(['ayuda', c.aid]);
     if (pm) mods.push(['prestigio ' + prestigeLevel(S.prestige), pm]);
     if (adjGood) mods.push(['vecino Bueno Aliado', 1]);
-    var r = ctx.roll('Guerra de ideas en ' + nm(id) + ' (éxito con 5+)'), tot = r;
-    mods.forEach(function (m) { tot += m[1]; });
+    var sum = 0; mods.forEach(function (m) { sum += m[1]; });
+    var need = 5 - sum, modTxt = mods.length ? ' (' + mods.map(function (m) { return m[0] + ' ' + (m[1] > 0 ? '+' : '') + m[1]; }).join(', ') + ')' : ' (sin modificadores)', lbl;
+    if (need <= 1) lbl = 'éxito con cualquier resultado' + modTxt;
+    else if (need > 6) lbl = 'no puede tener éxito' + modTxt + (!c.aid && need === 7 ? '; con un 6 pone ayuda' : '');
+    else lbl = 'éxito con ' + need + (need < 6 ? '+' : '') + modTxt + (!c.aid ? '; con un ' + (need - 1) + ' pone ayuda' : '');
+    var r = ctx.roll('Guerra de ideas en ' + nm(id) + ': ' + lbl), tot = r + sum;
     ctx.say('Modificadores: ' + (mods.length ? mods.map(function (m) { return m[0] + ' ' + (m[1] > 0 ? '+' : '') + m[1]; }).join(', ') : 'ninguno') + ' → ' + tot);
     if (tot >= 5) {
       if (c.align !== 'ally') setAlign(ctx, id, 'ally', 'guerra de ideas');
