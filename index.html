@@ -57,6 +57,12 @@ input[type=text], input[type=number], select { font:inherit; padding:6px 8px; bo
 .seg button.on { background:#2b3138; color:#fff; border-color:#2b3138; }
 .ask { background:#e6f1ff; border:2px solid #3a78c2; border-radius:8px; padding:10px; margin:8px 0; }
 .dice button { width:48px; height:48px; font-size:22px; margin:3px; border-radius:8px; border:1px solid #777; background:#fff; }
+.dice button.d-ok { background:#d4f0d0; border-color:#3a8a32; }
+.dice button.d-aid { background:#fbefc4; border-color:#b8902a; }
+.dice button.d-fail { background:#f6d6d3; border-color:#b0483f; }
+.dmods { margin:6px 0 2px; font-size:15px; }
+.dleg { font-size:13px; color:#555; }
+.dleg .d-ok { color:#3a8a32; } .dleg .d-aid { color:#b8902a; } .dleg .d-fail { color:#b0483f; }
 .ev { display:flex; align-items:center; justify-content:space-between; padding:3px 0; border-bottom:1px dotted #ddd; font-size:14px; }
 #mapBtns { position:absolute; right:8px; top:8px; display:flex; flex-direction:column; gap:6px; }
 #mapBtns button { width:40px; height:40px; border-radius:8px; border:1px solid #333; background:rgba(255,255,255,.9); font-size:18px; }
@@ -444,10 +450,10 @@ function createEngine(D) {
     this.S = S; this.dice = inputs.dice; this.di = 0; this.ans = inputs.answers; this.ai = 0;
     this.out = []; this.physical = !!opts.physical; this.rng = opts.rng || Math.random;
   }
-  Ctx.prototype.roll = function (label) {
+  Ctx.prototype.roll = function (label, info) {
     var v;
     if (this.di < this.dice.length) v = this.dice[this.di++];
-    else if (this.physical) throw { need: 'die', label: label };
+    else if (this.physical) throw { need: 'die', label: label, info: info || null };
     else { v = 1 + Math.floor(this.rng() * 6); this.dice.push(v); this.di++; }
     this.out.push({ t: 'roll', s: label + ': ' + v, v: v });
     return v;
@@ -1734,7 +1740,10 @@ function createEngine(D) {
     if (need <= 1) lbl = 'éxito con cualquier resultado' + modTxt;
     else if (need > 6) lbl = 'no puede tener éxito' + modTxt + (!c.aid && need === 7 ? '; con un 6 pone ayuda' : '');
     else lbl = 'éxito con ' + need + (need < 6 ? '+' : '') + modTxt + (!c.aid ? '; con un ' + (need - 1) + ' pone ayuda' : '');
-    var r = ctx.roll('Guerra de ideas en ' + nm(id) + ': ' + lbl), tot = r + sum;
+    var marks = [1, 2, 3, 4, 5, 6].map(function (v) { return v + sum >= 5 ? 'ok' : (v + sum === 4 && !c.aid ? 'aid' : 'fail'); });
+    var r = ctx.roll('Guerra de ideas en ' + nm(id) + ': ' + lbl, {
+      mods: mods.length ? mods.map(function (m) { return m[0] + ' ' + (m[1] > 0 ? '+' : '') + m[1]; }) : ['ninguno'],
+      total: sum, marks: marks, legend: { ok: 'éxito', aid: 'pone ayuda', fail: 'falla' } }), tot = r + sum;
     ctx.say('Modificadores: ' + (mods.length ? mods.map(function (m) { return m[0] + ' ' + (m[1] > 0 ? '+' : '') + m[1]; }).join(', ') : 'ninguno') + ' → ' + tot);
     if (tot >= 5) {
       if (c.align !== 'ally') setAlign(ctx, id, 'ally', 'guerra de ideas');
@@ -2421,7 +2430,11 @@ if (typeof module !== 'undefined') module.exports = createEngine;
       var r = pending.res;
       h.push('<div class="ask"><b>' + esc(pending.title) + '</b><br>');
       if (r.need === 'die') {
-        h.push('Tira un dado: <b>' + esc(r.label) + '</b><div class="dice">' + [1, 2, 3, 4, 5, 6].map(function (v) { return '<button data-die="' + v + '">' + v + '</button>'; }).join('') + '</div>');
+        var inf = r.info || {};
+        h.push('Tira un dado: <b>' + esc(r.label) + '</b>');
+        if (inf.mods) h.push('<div class="dmods">Modificadores: ' + inf.mods.map(esc).join(' · ') + (inf.mods[0] !== 'ninguno' ? ' → total <b>' + (inf.total > 0 ? '+' : '') + inf.total + '</b>' : '') + '</div>');
+        h.push('<div class="dice">' + [1, 2, 3, 4, 5, 6].map(function (v) { var m = inf.marks ? inf.marks[v - 1] : ''; return '<button data-die="' + v + '"' + (m ? ' class="d-' + m + '" title="' + esc(inf.legend[m]) + '"' : '') + '>' + v + '</button>'; }).join('') + '</div>');
+        if (inf.marks) h.push('<div class="dleg">' + ['ok', 'aid', 'fail'].filter(function (k) { return inf.marks.indexOf(k) >= 0; }).map(function (k) { return '<span class="d-' + k + '">■</span> ' + esc(inf.legend[k]); }).join(' &nbsp; ') + '</div>');
       } else if (r.options[0][0] === 'card') {
         h.push(esc(r.q) + '<br><input type="number" id="askNum" min="0" max="120" style="width:90px"> <button class="btn pri" id="askOk">Aceptar</button>');
       } else {
