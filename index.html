@@ -1577,6 +1577,7 @@ function createEngine(D) {
       case 104: case 105: {
         var sh = shiaRoll(ctx, 'Iran'); test(ctx, sh);
         var shias = ORDER.filter(function (x) { return C[x].type === 'shia'; });
+        ctx.say('Regla 9.4.2.1 (y erratas): el bot hace las tiradas de yihad en el país Shia-Mix más cercano al que salió que esté en Buena; si no hay, en Aceptable (un país Pobre no podría empeorar, porque se ignora el paso a Ley islámica).');
         var tg = nearestGoodFair(ctx, sh, shias);
         ctx.say('Iran: 2 tiradas de yihad en ' + nm(tg) + ' (se ignoran los fallos; no a Ley islámica)');
         var g0 = gov(S, tg), su = 0;
