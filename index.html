@@ -61,9 +61,6 @@ svg.die rect { fill:#fff; stroke:#333; stroke-width:1.5; } svg.die circle { fill
 .out .say { color:#333; font-size:14px; }
 .out .answer { color:#245; font-size:13px; font-style:italic; }
 .out .warn { color:var(--warn); }
-#cardList { max-height:240px; overflow:auto; border:1px solid var(--line); border-radius:6px; background:#fff; }
-#cardList div { padding:6px 8px; border-bottom:1px solid #eee; cursor:pointer; }
-#cardList div.on { background:#dbeee8; font-weight:600; }
 .side-US { color:#1d4f9c; } .side-J { color:#1f6f2a; } .side-U { color:#666; }
 input[type=text], input[type=number], select { font:inherit; padding:6px 8px; border:1px solid #aaa; border-radius:6px; }
 .stepper { display:flex; align-items:center; justify-content:space-between; padding:4px 0; border-bottom:1px dotted #ddd; }
@@ -73,6 +70,8 @@ input[type=text], input[type=number], select { font:inherit; padding:6px 8px; bo
 .seg button { border:1px solid #999; background:#fff; border-radius:6px; padding:5px 8px; font-size:13px; }
 .seg button.on { background:#2b3138; color:#fff; border-color:#2b3138; }
 .ask { background:#e6f1ff; border:2px solid #3a78c2; border-radius:8px; padding:10px; margin:8px 0; }
+.asksel { width:100%; font-size:17px; padding:8px; margin:8px 0 4px; border-radius:6px; border:1px solid #3a78c2; background:#fff; }
+.turnhdr { margin-top:14px; padding:4px 8px; background:#2b3138; color:#fff; border-radius:4px; font-size:13px; font-weight:600; }
 .dice button { width:48px; height:48px; font-size:22px; margin:3px; border-radius:8px; border:1px solid #777; background:#fff; }
 .dice button.d-ok { background:#d4f0d0; border-color:#3a8a32; }
 .dice button.d-aid { background:#fbefc4; border-color:#b8902a; }
@@ -2630,14 +2629,41 @@ if (typeof module !== 'undefined') module.exports = createEngine;
     var k = D.CARDS[n];
     return '<div data-card="' + n + '" class="' + (cardSel === n ? 'on' : '') + '"><b>' + n + '</b> · <span class="side-' + k.side + '">' + esc(k.name) + '</span> <span class="hint">(' + k.ops + ' OPS, ' + (k.side === 'US' ? 'EE.UU.' : k.side === 'J' ? 'yihadista' : 'sin bando') + ')</span>' + (S.removed.indexOf(n) >= 0 ? ' <span class="hint">— retirada</span>' : '') + '</div>';
   }
-  function cardPicker() {
-    var q = cardFilter.trim().toLowerCase(), list = [];
+  // Carta escrita en el cuadro: número, «número · nombre» (sugerencia) o nombre (completo o una parte que solo tenga una carta).
+  function matchCard(txt) {
+    var q = txt.trim().toLowerCase(), m = /^(\d+)/.exec(q);
+    if (!q) return { n: null, msg: '' };
+    if (m) return D.CARDS[+m[1]] ? { n: +m[1] } : { n: null, msg: 'No hay carta ' + m[1] + ' (van de la 1 a la 120).' };
+    var all = [], exact = [];
     for (var n = 1; n <= 120; n++) {
-      var k = D.CARDS[n];
-      if (!q || String(n) === q || (q.length > 1 && (String(n).indexOf(q) === 0 || k.name.toLowerCase().indexOf(q) >= 0))) list.push(n);
+      var nm = D.CARDS[n].name.toLowerCase();
+      if (nm === q) exact.push(n);
+      if (nm.indexOf(q) >= 0) all.push(n);
     }
-    return '<input type="text" id="cardQ" placeholder="Número o nombre" value="' + esc(cardFilter) + '" style="width:100%;margin:6px 0" inputmode="search" autocomplete="off">' +
-      '<div id="cardList">' + list.map(cardRow).join('') + '</div>';
+    var l = exact.length ? exact : all, names = {};
+    l.forEach(function (x) { names[D.CARDS[x].name] = 1; });
+    if (l.length && Object.keys(names).length === 1) return { n: l[0] };
+    if (!l.length) return { n: null, msg: 'Ninguna carta se llama así.' };
+    return { n: null, msg: l.length + ' cartas coinciden' + (l.length <= 6 ? ': ' + l.map(function (x) { return x + ' ' + D.CARDS[x].name; }).join(', ') : '') + '. Escribe más o el número.' };
+  }
+  function cardPicker() {
+    return '<input type="text" id="cardQ" list="cardNames" placeholder="Número o nombre de la carta" value="' + esc(cardFilter) + '" style="width:100%;margin:6px 0;font-size:18px;padding:8px" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">' +
+      '<datalist id="cardNames">' + Object.keys(D.CARDS).map(function (n) { return '<option value="' + n + ' · ' + esc(D.CARDS[n].name) + '">'; }).join('') + '</datalist>' +
+      '<div id="cardArea">' + cardArea() + '</div>';
+  }
+  function cardArea() {
+    var us = S.phase !== 'J', h = [], m = matchCard(cardFilter);
+    if (m.msg) h.push('<div class="hint">' + esc(m.msg) + '</div>');
+    if (cardSel && S.removed.indexOf(cardSel) >= 0) h.push('<div class="hint">Ojo: la ' + cardSel + ' está retirada del juego.</div>');
+    h.push('<button class="btn pri" id="' + (us ? 'playUS' : 'playCard') + '" ' + (cardSel ? '' : 'disabled') + ' style="width:100%;margin-top:8px">' +
+      (cardSel ? (us ? 'Juego la ' : 'El bot juega la ') + cardSel + ' · ' + esc(D.CARDS[cardSel].name) : (us ? 'Escribe tu carta' : 'Escribe la carta del bot')) + '</button>');
+    if (cardSel) h.push(cardBox(cardSel));
+    return h.join('');
+  }
+  // Primera entrada del registro del turno en curso. La de «Fin del turno» se sigue viendo hasta que empieza el turno nuevo.
+  function turnStart() {
+    for (var i = LOG.length - 1; i >= 0; i--) if (/^Fin del turno /.test(LOG[i].title)) return i === LOG.length - 1 ? i : i + 1;
+    return 0;
   }
   function renderBot() {
     var h = [];
@@ -2654,7 +2680,10 @@ if (typeof module !== 'undefined') module.exports = createEngine;
       } else if (r.options[0][0] === 'card') {
         h.push(esc(r.q) + '<br><input type="number" id="askNum" min="0" max="120" style="width:90px"> <button class="btn pri" id="askOk">Aceptar</button>');
       } else {
-        h.push(esc(r.q) + (Object.keys(candidates()).length ? '<br><span class="hint">También puedes tocar el país en el mapa (marcados en azul).</span>' : '') + '<br>' + r.options.map(function (o, i) { return '<button class="btn" data-ans="' + i + '">' + esc(o[1]) + '</button>'; }).join(''));
+        var isC = Object.keys(candidates()).length;
+        if (isC) h.push(esc(r.q) + '<br><select id="askSel" class="asksel"><option value="">— Elige (' + r.options.length + ' posibles) —</option>' + r.options.map(function (o, i) { return '<option value="' + i + '">' + esc(o[1]) + '</option>'; }).join('') + '</select>' +
+          '<button class="btn pri" id="askSelOk" disabled>Aceptar</button><br><span class="hint">También puedes tocar el país en el mapa (marcados en azul).</span>');
+        else h.push(esc(r.q) + '<br>' + r.options.map(function (o, i) { return '<button class="btn" data-ans="' + i + '">' + esc(o[1]) + '</button>'; }).join(''));
       }
       h.push('<br><button class="btn sm" id="askCancel">Cancelar</button></div>');
       if (r.out && r.out.length) h.push('<div class="hint">Hasta ahora:</div>' + outHTML({ out: r.out }, -1));
@@ -2665,8 +2694,6 @@ if (typeof module !== 'undefined') module.exports = createEngine;
         if (needCard) {
           h.push('<h3>Carta ' + (S.jCard + 1) + ' del bot</h3><div class="hint">Roba la carta superior de su montón y búscala por número o nombre.</div>');
           h.push(cardPicker());
-          h.push('<button class="btn pri" id="playCard" ' + (cardSel ? '' : 'disabled') + ' style="width:100%;margin-top:8px">' + (cardSel ? 'El bot juega la ' + cardSel + ' · ' + esc(D.CARDS[cardSel].name) : 'Elige la carta') + '</button>');
-          if (cardSel) h.push(cardBox(cardSel));
         } else {
           h.push('<div class="box">' + (S.jPile === 0 && S.jCard === 0 ? 'El bot no tiene cartas: no hace nada en esta fase.' : 'El bot ha terminado su fase.') + '</div>');
           h.push('<button class="btn pri" id="toUS">Pasar a la fase de EE.UU.</button>');
@@ -2677,14 +2704,14 @@ if (typeof module !== 'undefined') module.exports = createEngine;
         h.push('<h3>Tu fase (EE.UU.) · ' + (np ? np + ' carta' + (np > 1 ? 's' : '') + ' jugada' + (np > 1 ? 's' : '') : 'ninguna carta jugada') + (S.usRes ? ' · reservas ' + S.usRes : '') + '</h3>');
         h.push('<div class="hint">Elige la carta que juegas: la app te pregunta cómo (evento, operación, reservas...) y dónde, tira los dados y aplica el resultado. Si la carta es yihadista, su evento lo decide el bot.' + (S.ideology >= 4 ? ' Ideología infecciosa: debes jugar todas tus cartas.' : '') + '</div>');
         h.push(cardPicker());
-        h.push('<button class="btn pri" id="playUS" ' + (cardSel ? '' : 'disabled') + ' style="width:100%;margin-top:8px">' + (cardSel ? 'Juego la ' + cardSel + ' · ' + esc(D.CARDS[cardSel].name) : 'Elige tu carta') + '</button>');
-        if (cardSel) h.push(cardBox(cardSel));
         h.push('<div class="hint" style="margin-top:6px">También puedes corregir la app a mano tocando un país o en «Marcadores».</div>');
         h.push('<button class="btn" id="endUS" style="width:100%;margin-top:8px">Fin de mi fase: el bot resuelve los complots</button>');
       }
     }
-    // última acción
-    for (var i = LOG.length - 1; i >= 0 && i >= LOG.length - 2; i--) {
+    // lo hecho en el turno en curso (lo anterior está en «Registro»)
+    var from = turnStart();
+    if (from < LOG.length) h.push('<div class="turnhdr">' + (/^Fin del turno /.test(LOG[from].title) ? 'Turno anterior: lo que queda por hacer en la mesa' : 'Este turno · lo anterior está en «Registro»') + '</div>');
+    for (var i = LOG.length - 1; i >= from; i--) {
       h.push('<h3>' + titleHTML(LOG[i].title) + '</h3>' + outHTML(LOG[i], i));
     }
     $('body').innerHTML = h.join('');
@@ -2701,12 +2728,16 @@ if (typeof module !== 'undefined') module.exports = createEngine;
     });
     if ($('cardQ')) {
       $('cardQ').oninput = function () {
-        cardFilter = this.value; var q = cardFilter.trim();
-        if (/^\d+$/.test(q) && D.CARDS[+q]) cardSel = +q;
-        var pos = this.selectionStart; renderBot(); var i = $('cardQ'); i.focus(); try { i.setSelectionRange(pos, pos); } catch (e) { /* nada */ }
+        cardFilter = this.value; cardSel = matchCard(cardFilter).n;
+        $('cardArea').innerHTML = cardArea(); bindCardArea();
       };
+      $('cardQ').onkeydown = function (e) { if (e.key === 'Enter' && cardSel) { this.blur(); var p = $('playUS') || $('playCard'); if (p) p.click(); } };
     }
-    b.querySelectorAll('[data-card]').forEach(function (el) { el.onclick = function () { cardSel = +el.getAttribute('data-card'); renderBot(); }; });
+    bindCardArea();
+    if ($('askSel')) $('askSel').onchange = function () { $('askSelOk').disabled = this.value === ''; };
+    if ($('askSelOk')) $('askSelOk').onclick = function () { var v = $('askSel').value; if (v !== '') answer(pending.res.options[+v][0]); };
+  }
+  function bindCardArea() {
     if ($('playCard')) $('playCard').onclick = function () {
       var n = cardSel; cardSel = null; cardFilter = '';
       act('Turno ' + S.turn + ' · carta del bot ' + n + ' · ' + D.CARDS[n].name, function (ctx) { E.playCard(ctx, n); });
