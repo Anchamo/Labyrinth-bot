@@ -45,6 +45,12 @@ h3 { margin:12px 0 6px; font-size:16px; }
 svg.die { width:22px; height:22px; flex:none; }
 svg.die rect { fill:#fff; stroke:#333; stroke-width:1.5; } svg.die circle { fill:#222; }
 .cinfo { border:1px solid #9aa; background:#eef3f8; color:#1d4f9c; border-radius:50%; width:24px; height:24px; font-size:14px; line-height:20px; padding:0; margin-left:4px; vertical-align:middle; cursor:pointer; }
+.cflow { font-size:13px; }
+.flow { margin-top:8px; max-height:60vh; overflow:auto; }
+.fstep { padding:5px 8px; border-left:3px solid #9ab; margin:3px 0; background:#f4f7fa; font-size:14px; }
+.fstep.fhead { border-left-color:#2b3138; background:#2b3138; color:#fff; font-weight:600; margin-top:10px; }
+.fstep.farr { border-left-color:#2f7a3a; background:#e8f4ea; font-weight:600; }
+.fstep.fsub { margin-left:18px; border-left-style:dotted; font-size:13px; color:#445; }
 .cardbox { border:2px solid #999; border-radius:10px; padding:8px 10px; margin:8px 0; background:#fbf8ef; }
 .cardbox.cb-US { border-color:#1d4f9c; } .cardbox.cb-J { border-color:#1f6f2a; } .cardbox.cb-U { border-color:#777; }
 .cbh { display:flex; align-items:center; gap:8px; margin-bottom:6px; }
@@ -639,6 +645,9 @@ function createEngine(D) {
   Ctx.prototype.do = function (s) { this.out.push({ t: 'do', s: s }); };
   Ctx.prototype.title = function (s) { this.out.push({ t: 'title', s: s }); };
   Ctx.prototype.warn = function (s) { this.out.push({ t: 'warn', s: s }); };
+  // Paso del diagrama de flujo del bot (9.4): la app no lo pone en el registro, lo enseña aparte.
+  Ctx.prototype.why = function (s) { this.out.push({ t: 'why', s: s }); };
+  function yn(b) { return b ? 'Sí' : 'No'; }
 
   // Ejecuta fn(ctx) sobre una copia de S. Devuelve {ok:true, S, out, inputs} o {need, inputs, out}.
   function run(S, fn, inputs, opts) {
@@ -715,15 +724,18 @@ function createEngine(D) {
 
   // Ordena candidatos por una lista de criterios y desempata al azar: devuelve el mejor.
   // keys: funciones que devuelven un número (mayor = antes).
-  function best(ctx, cands, keys, why) {
+  function best(ctx, cands, keys, why, names) {
     if (!cands.length) return null;
     var list = cands.slice();
-    keys.forEach(function (k) {
+    keys.forEach(function (k, i) {
       if (list.length <= 1) return;
-      var m = Math.max.apply(null, list.map(k));
-      list = list.filter(function (id) { return k(id) === m; });
+      var m = Math.max.apply(null, list.map(k)), l2 = list.filter(function (id) { return k(id) === m; });
+      if (names && names[i] && l2.length < list.length) ctx.why('  · Prioridad «' + names[i] + '»: quedan ' + l2.map(label).join(', '));
+      list = l2;
     });
-    return pickAmong(ctx, list, why);
+    if (list.length > 1) ctx.why('  · Empate entre ' + list.map(label).join(', ') + ': se elige al azar (9.5)');
+    var r = pickAmong(ctx, list, why);
+    return r;
   }
 
   // ---------------------------------------------------------------- cambios de estado (con instrucciones)
@@ -912,11 +924,13 @@ function createEngine(D) {
     S.jCard++; S.jPile = Math.max(0, S.jPile - 1);
     ctx.title('Carta ' + n + ': ' + card.name + ' (' + card.ops + ' OPS, ' + sideName(card.side) + ')');
     if (S.pending) {
+      ctx.why('Es la 2.ª carta de ' + (S.pending.k === 'gadahn' ? 'Adam Gadahn' : 'Madrassas') + ': se usa como dice ese evento, sin pasar por el diagrama.');
       var p = S.pending; S.pending = null;
       if (p.k === 'gadahn') return gadahnSecond(ctx, card);
       if (p.k === 'madrassas') return madrassasSecond(ctx, card);
     }
     if (n === 120) { // US Election: siempre ocurre al usarse para operaciones
+      ctx.why('US Election es automático: ocurre siempre y después se hacen operaciones.');
       ctx.say('US Election es automático: ocurre el evento y después las operaciones.');
       eventUSElection(ctx);
       return opsFlow(ctx, card.ops, n);
@@ -924,11 +938,15 @@ function createEngine(D) {
     var nonUS = card.side !== 'US';
     if (nonUS) {
       var pl = S.lapsing.itjihadUS ? { ok: false, why: '"The door of Itjihad was closed" (EE.UU.) impide los eventos no estadounidenses este turno' } : playableJ(S, n);
+      ctx.why('¿De quién es el evento? ' + (card.side === 'J' ? 'Yihadista' : 'Sin bando') + ' → ¿se puede jugar el evento? ' + yn(pl.ok) + (pl.ok ? '' : ' (' + pl.why + ')'));
       if (pl.ok) {
+        ctx.why('¿El evento coloca o recluta células y no quedan en el track? ' + yn(card.cell && cellsOnTrack(S) === 0));
         if (card.cell && cellsOnTrack(S) === 0) {
+          ctx.why('→ En lugar del evento, Radicalización con las OPS de la carta (9.4.1).');
           ctx.say('El evento colocaría o reclutaría células, pero no quedan en el track: radicalización (9.4.1).');
           return radicalization(ctx, card.ops, n);
         }
+        ctx.why('→ El bot juega el evento' + (card.side === 'U' ? ' y después hace operaciones (carta sin bando).' : '.'));
         ctx.say('Evento ' + (card.side === 'J' ? 'yihadista' : 'sin bando') + ' jugable: el bot juega el evento.');
         if (card.remove) { S.removed.push(n); ctx.do('Retira la carta ' + n + ' del juego (REMOVE)'); }
         var r = playEventJ(ctx, n);
@@ -937,9 +955,12 @@ function createEngine(D) {
         return;
       }
       ctx.say('El evento no es jugable' + (pl.why ? ': ' + pl.why : '') + '.');
+      ctx.why('→ Operaciones con las ' + card.ops + ' OPS de la carta.');
       return opsFlow(ctx, card.ops, n);
     }
     var up = playableUS(ctx, n);
+    ctx.why('¿De quién es el evento? De EE.UU. → ¿podría EE.UU. jugarlo ahora? ' + yn(up));
+    ctx.why(up ? '→ Complot con las OPS de la carta: así el evento no ocurre (9.4.1).' : '→ Operaciones con las ' + card.ops + ' OPS de la carta.');
     if (up) {
       ctx.say('Evento de EE.UU. jugable: el bot hace un complot con la carta (el evento no ocurre).');
       return plotOps(ctx, card.ops, n);
@@ -951,9 +972,13 @@ function createEngine(D) {
 
   // Operaciones: yihad mayor, menor, reclutar o viajar
   function opsFlow(ctx, ops, n) {
-    var S = ctx.S, mj = majorCands(S, ops);
+    var S = ctx.S, mj = majorCands(S, ops), mn = minorCands(S);
+    ctx.why('OPERACIONES (' + ops + ' OPS)');
+    ctx.why('¿Yihad mayor posible? (país Pobre o mejor con células − tropas ≥ ' + mjThreshold(S) + ' y OPS suficientes para llegar a Ley islámica) ' + yn(mj.length) + (mj.length ? ': ' + mj.map(nm).join(', ') + ' → YIHAD MAYOR' : ''));
     if (mj.length) return majorJihad(ctx, ops, mj, n);
-    if (minorCands(S).length) return minorJihad(ctx, ops, n);
+    ctx.why('¿Yihad menor posible? (país Bueno o Aceptable con células) ' + yn(mn.length) + (mn.length ? ': ' + mn.map(nm).join(', ') + ' → YIHAD MENOR' : ''));
+    if (mn.length) return minorJihad(ctx, ops, n);
+    ctx.why('¿Hay células disponibles para reclutar' + (S.lapsing.gtmo ? ' (y no está GTMO)' : '') + '? ' + yn(availableCells(S) > 0 && !S.lapsing.gtmo) + (availableCells(S) > 0 && !S.lapsing.gtmo ? ' → RECLUTAR' : ' → VIAJAR'));
     if (availableCells(S) > 0 && !S.lapsing.gtmo) return recruit(ctx, ops, n);
     ctx.say(S.lapsing.gtmo ? 'GTMO está en vigor: no se recluta, se viaja.' : 'No hay células disponibles para reclutar: se viaja.');
     return travel(ctx, ops, n, {});
@@ -978,7 +1003,9 @@ function createEngine(D) {
   function majorJihad(ctx, ops, cands, n) {
     var S = ctx.S;
     ctx.say('Yihad mayor posible en: ' + cands.map(nm).join(', ') + '.');
-    var id = cands.indexOf('pakistan') >= 0 ? 'pakistan' : best(ctx, cands, [function (x) { return resources(S, x); }], 'yihad mayor');
+    ctx.why('Dónde: Pakistán si es posible; si no, el de más recursos.');
+    var id = cands.indexOf('pakistan') >= 0 ? 'pakistan' : best(ctx, cands, [function (x) { return resources(S, x); }], 'yihad mayor', ['más recursos']);
+    ctx.why('→ Yihad mayor en ' + nm(id) + ' con ' + Math.min(ops, cells(S, id)) + ' dado(s); las OPS que sobren van a Radicalización.');
     var rolls = Math.min(ops, cells(S, id)), g0 = gov(S, id), wasPoor = g0 === 3;
     ctx.title('YIHAD MAYOR en ' + nm(id) + ' (' + rolls + ' dado' + (rolls > 1 ? 's' : '') + ', éxito con ' + g0 + ' o menos)');
     activateAll(ctx, id);
@@ -1024,8 +1051,10 @@ function createEngine(D) {
         if (!left) return;
         var cands = minorCands(S).filter(function (id) { return gov(S, id) === g && !used[id]; });
         if (!cands.length) return;
-        var id = best(ctx, cands, minorPrio(S), 'yihad menor');
+        ctx.why('Yihad menor: primero países Buenos, después Aceptables. Candidatos en ' + (g === 1 ? 'Buena' : 'Aceptable') + ': ' + cands.map(nm).join(', '));
+        var id = best(ctx, cands, minorPrio(S), 'yihad menor', ['Pakistán', 'con ayuda', 'régimen asediado', 'más recursos']);
         var k = Math.min(left, cells(S, id));
+        ctx.why('→ ' + nm(id) + ': ' + k + ' dado(s) (uno por célula, hasta gastar las OPS)');
         used[id] = 1; plan.push([id, k]); left -= k;
       }
     });
@@ -1038,7 +1067,7 @@ function createEngine(D) {
       return [id, su, fa];
     });
     results.forEach(function (r) { applyJihadResult(ctx, r[0], r[1], r[2], false, 0, false); });
-    if (left) radicalization(ctx, left, n);
+    if (left) { ctx.why('Sobran ' + left + ' OPS sin células para usarlas → Radicalización'); radicalization(ctx, left, n); }
   }
 
   // ---------------------------------------------------------------- reclutar (9.4.2.5)
@@ -1051,10 +1080,14 @@ function createEngine(D) {
     var g3 = ORDER.filter(function (id) { return base(id) && !isIR(S, id) && !isRC(S, id); });
     if (g3.length) { var m = Math.max.apply(null, g3.map(function (x) { return recruitNum(S, x); })); g3 = g3.filter(function (x) { return recruitNum(S, x) === m; }); }
     var g = g1.length ? g1 : g2.length ? g2 : g3;
+    ctx.why('Reclutar (país con células o cuadro): ¿cambio de régimen con tropas − células ≥ 5? ' + yn(g1.length) + (g1.length ? '' : ' · ¿Ley islámica con menos de ' + (2 * ops) + ' células? ' + yn(g2.length)) +
+      (g1.length || g2.length ? '' : ' · si no, donde el reclutamiento es más fácil') + (g.length ? ': ' + g.map(nm).join(', ') : ''));
     if (!g.length) return null;
-    var keys = prio.slice();
-    if (g.every(isMuslim)) keys.push(function (x) { return resources(S, x); });
-    return best(ctx, g, keys, 'reclutar');
+    var keys = prio.slice(), names = ['régimen asediado', 'más células + tropas'];
+    if (g.every(isMuslim)) { keys.push(function (x) { return resources(S, x); }); names.push('más recursos'); }
+    var r = best(ctx, g, keys, 'reclutar', names);
+    ctx.why('→ Recluta en ' + nm(r));
+    return r;
   }
   function recruit(ctx, ops, n) {
     var S = ctx.S;
@@ -1092,8 +1125,11 @@ function createEngine(D) {
     };
     function take(list, why) {
       list = list.filter(function (x) { return !chosen[x]; });
-      if (!list.length || !left) return false;
-      var id = best(ctx, list, tPrio(list), why);
+      if (!left) return false;
+      ctx.why('Destino del viaje — ' + why + ': ' + (list.length ? list.map(nm).join(', ') : 'ninguno'));
+      if (!list.length) return false;
+      var id = best(ctx, list, tPrio(list), why, ['Pakistán', 'más recursos']);
+      ctx.why('→ Viaja a ' + nm(id));
       chosen[id] = 1; dests.push({ id: id, n: 1, why: why }); left--; return true;
     }
     var start = o.start || 1;
@@ -1124,6 +1160,7 @@ function createEngine(D) {
     if (S.usPosture === 'Hard') take(ORDER.filter(function (x) { return hasPostureBox(x) && !S.c[x].posture; }), 'no musulmán sin marcar (EE.UU. Dura)');
     else take(ORDER.filter(function (x) { return hasPostureBox(x) && S.c[x].posture === 'Soft'; }), 'no musulmán Blanda (EE.UU. Blanda)');
     if (left > 0) {
+      ctx.why('No hay más destinos prioritarios: el resto, a un país al azar (tabla Global).');
       var r = globalRoll(ctx, 'destino al azar', {});
       dests.push({ id: r, n: left, why: 'al azar' });
     }
@@ -1140,12 +1177,13 @@ function createEngine(D) {
       if (withAct.length) list = withAct;
       return pickAmong(ctx, list, 'origen');
     }
-    var all = ORDER.filter(ok);
-    if (adjOnly) return pref(all.filter(function (x) { return x === dest || adjacent(x, dest); }));
-    return pref(all.filter(function (x) { return isIR(S, x) && cells(S, x) > ops; })) ||
-      pref(all.filter(function (x) { return isRC(S, x) && cells(S, x) > 5; })) ||
-      pref(all.filter(function (x) { return adjacent(x, dest); })) ||
-      pref(all);
+    var all = ORDER.filter(ok), r;
+    function say(r, w) { if (r) ctx.why('Origen hacia ' + nm(dest) + ': ' + w + ' → ' + nm(r)); return r; }
+    if (adjOnly) return say(pref(all.filter(function (x) { return x === dest || adjacent(x, dest); })), 'Biometrics: solo adyacentes');
+    return say(pref(all.filter(function (x) { return isIR(S, x) && cells(S, x) > ops; })), 'Ley islámica con más células que OPS') ||
+      say(pref(all.filter(function (x) { return isRC(S, x) && cells(S, x) > 5; })), 'cambio de régimen con más de 5 células') ||
+      say(pref(all.filter(function (x) { return adjacent(x, dest); })), 'adyacente al destino') ||
+      say(pref(all), 'cualquier país con células');
   }
   // o: {start: casilla «To» inicial, auto: éxito automático, schengen, toUS, ignoreBio}
   function travel(ctx, ops, n, o) {
@@ -1199,16 +1237,20 @@ function createEngine(D) {
     var S = ctx.S; o = o || {};
     if (ops <= 0) return;
     ctx.title('RADICALIZACIÓN (' + ops + ' OPS sin usar)');
+    ctx.why('RADICALIZACIÓN (' + ops + ' OPS), un paso por OPS y en este orden (9.4.3):');
+    ctx.why('1) ¿Quedan células en el track? ' + yn(cellsOnTrack(S) > 0) + (cellsOnTrack(S) > 0 ? ' → 1 célula en un país al azar' : ''));
     var left = ops;
     if (left && cellsOnTrack(S) > 0) {
       var id = pickAmong(ctx, ORDER.slice(), 'célula en país al azar');
       placeCells(ctx, id, 1, 'radicalización');
       left--;
     }
+    if (left) ctx.why('2) ¿Hay células que puedan viajar? ' + yn(!o.noTravel && ORDER.some(function (x) { return cylinders(S, x) > 0; })) + ' → viaja 1 célula (éxito automático)');
     if (left && !o.noTravel && ORDER.some(function (x) { return cylinders(S, x) > 0; })) {
       travel(ctx, 1, n, { start: 2, auto: true, ignoreBio: true, fromRad: true, title: 'Radicalización: viaja 1 célula (éxito automático)' });
       left--;
     }
+    if (left) ctx.why('3) ¿Financiación por debajo de 9? ' + yn(S.funding < 9) + (S.funding < 9 ? ' → complot en un país al azar con células (no en Ley islámica)' : ''));
     if (left && S.funding < 9) {
       var pc = ORDER.filter(function (x) { return !isIR(S, x) && cells(S, x) > 0; });
       if (pc.length) {
@@ -1217,6 +1259,7 @@ function createEngine(D) {
         left--;
       }
     }
+    if (left > 0) ctx.why('4) Con cada OPS que quede: empeora el gobierno de un país musulmán Bueno o Aceptable al azar.');
     while (left > 0) {
       var w = ORDER.filter(function (x) { return isMuslim(x) && (gov(S, x) === 1 || gov(S, x) === 2); });
       if (!w.length) { ctx.say('No hay países musulmanes en Buena o Aceptable: se pierden ' + left + ' OPS.'); break; }
@@ -1235,13 +1278,14 @@ function createEngine(D) {
       if (ev(S, 'abuSayyaf') && cells(S, 'philippines') >= troops(S, 'philippines'))
         g.push({ why: 'en Filipinas (Abu Sayyaf)', ids: all.filter(function (x) { return x === 'philippines'; }) });
       g.push({ why: 'en países con tropas', ids: all.filter(function (x) { return troops(S, x) > 0; }) });
-    }
+    } else g.push({ why: 'en países con tropas', ids: [], skip: 'el prestigio de EE.UU. es menor de 4' });
     if (gwotPenalty(S) === 0) g.push({ why: 'en países con la postura de EE.UU.', ids: all.filter(function (x) { return x !== 'us' && isNM(x) && postureOf(S, x) === S.usPosture; }) });
+    else g.push({ why: 'en países con la postura de EE.UU.', ids: [], skip: 'hay penalización GWOT' });
     g.push({ why: 'en países con ayuda', ids: all.filter(function (x) { return S.c[x].aid > 0; }) });
     if (S.funding < 9) {
       g.push({ why: 'en países no musulmanes', ids: all.filter(isNM) });
       g.push({ why: 'en países musulmanes o Irán', ids: all.filter(function (x) { return !isNM(x); }) });
-    }
+    } else g.push({ why: 'en el resto de países', ids: [], skip: 'la financiación ya está en 9' });
     return g;
   }
   function govRank(isEvent) {
@@ -1261,12 +1305,15 @@ function createEngine(D) {
   function plotOps(ctx, ops, n) {
     var S = ctx.S, left = ops, plan = [], used = {}, rank = govRank(false);
     var groups = plotGroups(S, function (x) { return !isIR(S, x) && cells(S, x) > 0; });
+    ctx.why('COMPLOT (' + ops + ' OPS): se recorren los grupos del diagrama «Plot» en orden, en países con células y sin Ley islámica.');
     groups.forEach(function (gr) {
+      if (left) ctx.why('¿Complot ' + gr.why + '? ' + (gr.skip ? 'No se mira: ' + gr.skip : yn(gr.ids.filter(function (x) { return !used[x]; }).length) + (gr.ids.length ? ': ' + gr.ids.map(nm).join(', ') : '')));
       for (;;) {
         if (!left) return;
         var ids = gr.ids.filter(function (x) { return !used[x]; });
         if (!ids.length) return;
-        var id = best(ctx, ids, [function (x) { return rank(S, x); }], 'complot ' + gr.why);
+        var id = best(ctx, ids, [function (x) { return rank(S, x); }], 'complot ' + gr.why, ['Aceptable, luego Buena, luego Pobre']);
+        ctx.why('→ Complot en ' + nm(id) + ' (' + Math.min(left, cells(S, id)) + ' dado(s))');
         var k = Math.min(left, cells(S, id));
         used[id] = 1; plan.push([id, k, gr.why]); left -= k;
       }
@@ -1283,7 +1330,7 @@ function createEngine(D) {
         }
       });
     } else ctx.say('No hay dónde hacer complots.');
-    if (left) radicalization(ctx, left, n);
+    if (left) { ctx.why('Sobran ' + left + ' OPS → Radicalización'); radicalization(ctx, left, n); }
   }
 
   // ---------------------------------------------------------------- ¿es jugable? (eventos de EE.UU., vistos por el bot)
@@ -2581,6 +2628,7 @@ if (typeof module !== 'undefined') module.exports = createEngine;
         return '<div class="do' + (d ? ' done' : '') + '"><input type="checkbox" data-done="' + li + ':' + i + '"' + (d ? ' checked' : '') + '><span>' + esc(o.s) + '</span></div>';
       }
       if (o.t === 'roll' && o.v) { var sx = o.s.replace(/: \d+$/, ''); return '<div class="roll">' + dieSVG(o.v) + '<span>' + esc(sx) + ': <b>' + o.v + '</b></span></div>'; }
+      if (o.t === 'why') return '';
       if (o.t === 'title') return '<div class="title">' + titleHTML(o.s) + '</div>';
       return '<div class="' + o.t + '">' + esc(o.s) + '</div>';
     }).join('') + '</div>';
@@ -2610,6 +2658,22 @@ if (typeof module !== 'undefined') module.exports = createEngine;
   }
   function showCard(n) {
     $('modal').innerHTML = '<div class="modal"><div class="in">' + cardBox(n) + '<div style="text-align:right;margin-top:10px"><button class="btn pri" id="mOk">Cerrar</button></div></div></div>';
+    $('mOk').onclick = closeModal;
+    $('modal').firstChild.onclick = function (e) { if (e.target === this) closeModal(); };
+  }
+  // Botón 🧭 con los pasos del diagrama de flujo que siguió el bot (entradas 'why' de la salida).
+  var FLOWS = [];
+  function flowBtn(out) {
+    if (!out || !out.some(function (o) { return o.t === 'why'; })) return '';
+    FLOWS.push(out);
+    return ' <button class="cinfo cflow" data-flow="' + (FLOWS.length - 1) + '" title="Cómo ha decidido el bot">🧭</button>';
+  }
+  function showFlow(out) {
+    var steps = out.filter(function (o) { return o.t === 'why'; }).map(function (o) {
+      var sub = /^ {2}· /.test(o.s), arrow = /^→ /.test(o.s), head = /^[A-ZÁÉÍÓÚÑ ]{5,}/.test(o.s);
+      return '<div class="fstep' + (sub ? ' fsub' : '') + (arrow ? ' farr' : '') + (head ? ' fhead' : '') + '">' + esc(o.s.replace(/^ {2}· /, '')) + '</div>';
+    });
+    $('modal').innerHTML = '<div class="modal"><div class="in"><h3 style="margin-top:0">Cómo ha decidido el bot</h3><div class="hint">Pasos del diagrama de flujo del bot (reglas en solitario, 9.4), en orden. Las tiradas y lo que hay que hacer están en el registro.</div><div class="flow">' + steps.join('') + '</div><div style="text-align:right;margin-top:10px"><button class="btn pri" id="mOk">Cerrar</button></div></div></div>';
     $('mOk').onclick = closeModal;
     $('modal').firstChild.onclick = function (e) { if (e.target === this) closeModal(); };
   }
@@ -2666,11 +2730,11 @@ if (typeof module !== 'undefined') module.exports = createEngine;
     return 0;
   }
   function renderBot() {
-    var h = [];
+    var h = []; FLOWS = [];
     if (S.winner) h.push('<div class="win">' + (S.winner === 'US' ? '¡Victoria de EE.UU.!' : '¡Victoria yihadista!') + '</div>');
     if (pending) {
       var r = pending.res;
-      h.push('<div class="ask"><b>' + titleHTML(pending.title) + '</b><br>');
+      h.push('<div class="ask"><b>' + titleHTML(pending.title) + flowBtn(pending.res.out) + '</b><br>');
       if (r.need === 'die') {
         var inf = r.info || {};
         h.push('Tira un dado: <b>' + esc(r.label) + '</b>');
@@ -2712,7 +2776,7 @@ if (typeof module !== 'undefined') module.exports = createEngine;
     var from = turnStart();
     if (from < LOG.length) h.push('<div class="turnhdr">' + (/^Fin del turno /.test(LOG[from].title) ? 'Turno anterior: lo que queda por hacer en la mesa' : 'Este turno · lo anterior está en «Registro»') + '</div>');
     for (var i = LOG.length - 1; i >= from; i--) {
-      h.push('<h3>' + titleHTML(LOG[i].title) + '</h3>' + outHTML(LOG[i], i));
+      h.push('<h3>' + titleHTML(LOG[i].title) + flowBtn(LOG[i].out) + '</h3>' + outHTML(LOG[i], i));
     }
     $('body').innerHTML = h.join('');
     bindBot();
@@ -2941,7 +3005,8 @@ if (typeof module !== 'undefined') module.exports = createEngine;
   // ------------------------------------------------------------ pestañas Registro y Partida
   function renderLog() {
     var h = [];
-    for (var i = LOG.length - 1; i >= 0; i--) h.push('<h3>' + titleHTML(LOG[i].title) + '</h3>' + outHTML(LOG[i], i));
+    FLOWS = [];
+    for (var i = LOG.length - 1; i >= 0; i--) h.push('<h3>' + titleHTML(LOG[i].title) + flowBtn(LOG[i].out) + '</h3>' + outHTML(LOG[i], i));
     $('body').innerHTML = h.join('') || '<p class="hint">Todavía no hay nada.</p>';
     bindBot();
   }
@@ -3008,6 +3073,8 @@ if (typeof module !== 'undefined') module.exports = createEngine;
   function uiConfirm(msg, cb) { uiMsg(msg, 'Sí', cb, true); }
 
   document.addEventListener('click', function (e) {
+    var f = e.target.closest && e.target.closest('[data-flow]');
+    if (f && !f.closest('#modal')) { e.stopPropagation(); e.preventDefault(); showFlow(FLOWS[+f.getAttribute('data-flow')] || []); return; }
     var b = e.target.closest && e.target.closest('[data-info]');
     if (!b || b.closest('#modal')) return;
     e.stopPropagation(); e.preventDefault(); showCard(+b.getAttribute('data-info'));

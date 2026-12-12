@@ -1,5 +1,5 @@
 // Funciona sin conexión: responde desde la copia guardada y la actualiza en segundo plano.
-const CACHE = 'lab-bot-52d0a79033';
+const CACHE = 'lab-bot-433b2944db';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {
